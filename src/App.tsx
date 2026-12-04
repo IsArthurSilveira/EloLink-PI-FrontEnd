@@ -28,9 +28,12 @@ import {
   ApiUser,
   clearApiSession,
   createEventInApi,
+  createPostInApi,
+  deletePostInApi,
   fetchChatThreadsFromApi,
   fetchEventsFromApi,
   fetchMatchedUserIdsFromApi,
+  fetchPostsFromApi,
   fetchProfilesFromApi,
   getCurrentApiUser,
   hasApiSession,
@@ -38,6 +41,7 @@ import {
   sendMessageToApi,
   toAppRole,
   toggleEventParticipationInApi,
+  updatePostInApi,
   updateProfileInApi,
 } from './services/backendApi';
 import { getProfileSetupTasks } from './utils/profileSetup';
@@ -176,14 +180,15 @@ export default function App() {
         const profilesById = new Map<string, UserProfile>();
         availableProfiles.forEach(profile => profilesById.set(profile.id, profile));
 
-        const [dbThreads, dbMatchedIds] = await Promise.all([
+        const [dbThreads, dbMatchedIds, dbPosts] = await Promise.all([
           fetchChatThreadsFromApi(activeProfile, profilesById),
           fetchMatchedUserIdsFromApi(activeProfile),
+          fetchPostsFromApi(availableProfiles),
         ]);
 
         if (cancelled) return;
 
-        setPosts([]);
+        setPosts(dbPosts);
         setPostComments({});
         setEvents(dbEvents);
         setThreads(dbThreads);
@@ -466,8 +471,65 @@ export default function App() {
     setActionError('A API atual ainda não oferece comentários no feed.');
   };
 
-  const handleCreatePost = () => {
-    setActionError('A API atual ainda não oferece publicações no feed.');
+  const refreshPostsAfterMutation = async (successMessage: string) => {
+    try {
+      setPosts(await fetchPostsFromApi(profiles));
+    } catch (error) {
+      const details = error instanceof Error ? ` ${error.message}` : '';
+      setActionError(`${successMessage}, mas não foi possível atualizar o feed.${details}`);
+    }
+  };
+
+  const handleCreatePost = async (
+    postData: Omit<Post, 'id' | 'timestamp' | 'likes' | 'commentsCount' | 'sharesCount'>
+  ): Promise<boolean> => {
+    try {
+      await createPostInApi({
+        title: postData.title,
+        content: postData.content,
+        imageUrl: postData.mediaUrl,
+      });
+      await refreshPostsAfterMutation('Publicação criada');
+      return true;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Não foi possível criar a publicação.');
+      return false;
+    }
+  };
+
+  const handleUpdatePost = async (
+    postId: string,
+    changes: { title: string; content: string; imageUrl: string }
+  ): Promise<boolean> => {
+    try {
+      await updatePostInApi(postId, changes);
+      setPosts((current) => current.map((post) => post.id === postId
+        ? {
+            ...post,
+            title: changes.title.trim() || undefined,
+            content: changes.content,
+            mediaUrl: changes.imageUrl.trim() || undefined,
+            mediaType: changes.imageUrl.trim() ? 'image' : undefined,
+          }
+        : post));
+      await refreshPostsAfterMutation('Publicação atualizada');
+      return true;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Não foi possível atualizar a publicação.');
+      return false;
+    }
+  };
+
+  const handleDeletePost = async (postId: string): Promise<boolean> => {
+    try {
+      await deletePostInApi(postId);
+      setPosts((current) => current.filter((post) => post.id !== postId));
+      await refreshPostsAfterMutation('Publicação removida');
+      return true;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Não foi possível remover a publicação.');
+      return false;
+    }
   };
 
   const handleToggleRsvpEvent = async (eventId: string) => {
@@ -569,6 +631,8 @@ export default function App() {
             onOpenProfileSetup={() => openProfileSetup('edit')}
             onOpenCanvasSetup={() => openProfileSetup('canvas')}
             onToggleLikePost={handleToggleLikePost}
+            onUpdatePost={handleUpdatePost}
+            onDeletePost={handleDeletePost}
             onAddComment={handleAddComment}
             onToggleRsvpEvent={handleToggleRsvpEvent}
             onNavigateToMatch={() => setActiveTab('match')}

@@ -23,7 +23,9 @@ interface NewPostModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser: UserProfile;
-  onSubmitPost: (post: Omit<Post, 'id' | 'timestamp' | 'likes' | 'commentsCount' | 'sharesCount'>) => void;
+  onSubmitPost: (
+    post: Omit<Post, 'id' | 'timestamp' | 'likes' | 'commentsCount' | 'sharesCount'>
+  ) => Promise<boolean>;
 }
 
 const AVAILABLE_NICHES: MarketNiche[] = [
@@ -52,6 +54,7 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
   onSubmitPost
 }) => {
   const [content, setContent] = useState('');
+  const [title, setTitle] = useState('');
   const [postType, setPostType] = useState<Post['type']>(
     currentUser.role === 'startup' ? 'opportunity' : 'thesis'
   );
@@ -69,6 +72,7 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
     currentUser.role === 'startup' ? 'Rodada Seed • Alvo: R$ 3.5M' : 'Cheque Seed: R$ 500k - R$ 2M'
   );
   const [showFinancialInput, setShowFinancialInput] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([
     'RodadaAberta',
     currentUser.role === 'startup' ? 'SeedRound' : 'TeseVC'
@@ -95,9 +99,9 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
     setAttachedVideoPitch(prev => !prev);
   };
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!content.trim() && !attachedVideoPitch && !attachedImage) return;
+    if (!content.trim() || isSubmitting) return;
 
     let finalVideoPitch: VideoPitch | undefined = undefined;
     if (attachedVideoPitch) {
@@ -114,33 +118,42 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
       };
     }
 
-    onSubmitPost({
-      author: currentUser,
-      type: attachedVideoPitch ? 'video_pitch' : postType,
-      content: content.trim(),
-      niche: selectedNiche,
-      stage,
-      financialHighlight: showFinancialInput || financialHighlight ? financialHighlight : undefined,
-      location: currentUser.location,
-      tags: selectedTags.length > 0 ? selectedTags : ['EloLink'],
-      mediaUrl: attachedImage || undefined,
-      mediaType: attachedImage ? 'image' : undefined,
-      videoPitch: finalVideoPitch
-    });
+    setIsSubmitting(true);
+    try {
+      const created = await onSubmitPost({
+        author: currentUser,
+        type: attachedVideoPitch ? 'video_pitch' : postType,
+        title: title.trim() || undefined,
+        content: content.trim(),
+        niche: selectedNiche,
+        stage,
+        financialHighlight: showFinancialInput || financialHighlight ? financialHighlight : undefined,
+        location: currentUser.location,
+        tags: selectedTags.length > 0 ? selectedTags : ['EloLink'],
+        mediaUrl: attachedImage || undefined,
+        mediaType: attachedImage ? 'image' : undefined,
+        videoPitch: finalVideoPitch
+      });
+      if (!created) return;
 
-    // Reset and close
-    setContent('');
-    setAttachedVideoPitch(false);
-    setAttachedImage(null);
-    onClose();
+      setContent('');
+      setTitle('');
+      setAttachedVideoPitch(false);
+      setAttachedImage(null);
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const isPostable = content.trim().length > 0 || attachedVideoPitch || Boolean(attachedImage);
+  const isPostable = content.trim().length > 0 && !isSubmitting;
 
   return (
     <div 
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={() => {
+        if (!isSubmitting) onClose();
+      }}
     >
       <div 
         className="bg-[#080B16] border border-purple-900/40 rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
@@ -154,7 +167,10 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
           </div>
 
           <button
-            onClick={onClose}
+            onClick={() => {
+              if (!isSubmitting) onClose();
+            }}
+            disabled={isSubmitting}
             className="w-8 h-8 rounded-full bg-[#11162B] hover:bg-purple-950/40 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
             title="Fechar"
           >
@@ -280,10 +296,18 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
 
           {/* Main Natural Textarea */}
           <div className="relative">
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={150}
+              placeholder="Título da publicação (opcional)"
+              className="mb-3 w-full border-0 bg-transparent text-sm font-bold text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-0"
+            />
             <textarea
               rows={5}
               value={content}
               onChange={(e) => setContent(e.target.value)}
+              maxLength={5000}
               placeholder={
                 currentUser.role === 'startup'
                   ? 'No que a sua startup está avançando hoje? Compartilhe um marco, números da rodada, ou novos clientes conquistados...'
@@ -531,7 +555,7 @@ export const NewPostModal: React.FC<NewPostModalProps> = ({
               }`}
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Publicar</span>
+              <span>{isSubmitting ? 'Publicando...' : 'Publicar'}</span>
             </button>
           </div>
 

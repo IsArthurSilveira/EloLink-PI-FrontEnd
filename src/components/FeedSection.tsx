@@ -4,12 +4,14 @@ import { PostCommentItem } from '../types';
 import { VideoPitchPlayer } from './VideoPitchPlayer';
 import { LeftSidebarProfile } from './LeftSidebarProfile';
 import { RightActivityRadar } from './RightActivityRadar';
+import { EditPostModal, PostEditInput } from './EditPostModal';
 import { 
   Heart, 
   MessageSquare, 
   Share2, 
   Plus, 
-  MoreVertical, 
+  Pencil,
+  Trash2,
   Image as ImageIcon, 
   Video, 
   BarChart2, 
@@ -35,6 +37,8 @@ interface FeedSectionProps {
   onOpenProfile: (user: UserProfile) => void;
   onOpenNewPostModal: () => void;
   onToggleLikePost: (postId: string) => void;
+  onUpdatePost: (postId: string, changes: PostEditInput) => Promise<boolean>;
+  onDeletePost: (postId: string) => Promise<boolean>;
   onAddComment: (postId: string, text: string) => void;
   onToggleRsvpEvent: (eventId: string) => void;
   onNavigateToMatch: () => void;
@@ -54,6 +58,8 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   onOpenProfile,
   onOpenNewPostModal,
   onToggleLikePost,
+  onUpdatePost,
+  onDeletePost,
   onAddComment,
   onToggleRsvpEvent,
   onNavigateToMatch,
@@ -65,6 +71,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const [activeFilter, setActiveFilter] = useState<'all' | 'video_pitch' | 'opportunity' | 'thesis'>('all');
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null);
   const [commentInputMap, setCommentInputMap] = useState<{ [postId: string]: string }>({});
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
 
   const [commentsStore, setCommentsStore] = useState<{ [postId: string]: { id: string; author: string; avatar?: string; text: string; time: string }[] }>(initialComments);
 
@@ -327,13 +334,35 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
                       </div>
                     </div>
 
-                    <button className="p-1 text-zinc-500 hover:text-zinc-300">
-                      <MoreVertical className="w-4 h-4" />
-                    </button>
+                    {post.author.id === currentUser.id && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingPost(post)}
+                          aria-label="Editar publicação"
+                          className="rounded-lg p-2 text-zinc-400 hover:bg-purple-950/50 hover:text-purple-300"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Deseja remover esta publicação?')) {
+                              void onDeletePost(post.id);
+                            }
+                          }}
+                          aria-label="Remover publicação"
+                          className="rounded-lg p-2 text-zinc-400 hover:bg-red-950/50 hover:text-red-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Post Content Text */}
                   <div className="text-xs text-zinc-200 leading-relaxed space-y-2">
+                    {post.title && <h3 className="text-sm font-bold text-white">{post.title}</h3>}
                     <p className="whitespace-pre-line font-medium">
                       {post.content}
                     </p>
@@ -506,7 +535,14 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         </div>
 
       </div>
-
+      {editingPost && (
+        <EditPostModal
+          key={editingPost.id}
+          post={editingPost}
+          onClose={() => setEditingPost(null)}
+          onSave={onUpdatePost}
+        />
+      )}
     </div>
   );
 };

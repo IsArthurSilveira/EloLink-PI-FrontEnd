@@ -52,7 +52,9 @@ interface ProfileSectionProps {
   onAddReview: (targetUserId: string, review: Omit<Review, 'id' | 'date'>) => void;
   onLikePost: (postId: string) => void;
   onAddComment: (postId: string, text: string) => void;
-  onCreatePost: (postData: Omit<Post, 'id' | 'timestamp' | 'likes' | 'commentsCount' | 'sharesCount'>) => void;
+  onCreatePost: (
+    postData: Omit<Post, 'id' | 'timestamp' | 'likes' | 'commentsCount' | 'sharesCount'>
+  ) => Promise<boolean>;
   onSwitchUser?: () => void;
   initialTab?: 'about' | 'canvas';
   startInEditMode?: boolean;
@@ -145,6 +147,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
   // Posts & Reviews
   const [newPostText, setNewPostText] = useState('');
   const [newPostType, setNewPostType] = useState<'video_pitch' | 'opportunity' | 'thesis'>('opportunity');
+  const [isSubmittingPost, setIsSubmittingPost] = useState(false);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -292,23 +295,29 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
     setNiches(niches.filter(n => n !== nicheToRemove));
   };
 
-  const handleProfilePostSubmit = (e: React.FormEvent) => {
+  const handleProfilePostSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPostText.trim()) return;
+    if (!newPostText.trim() || isSubmittingPost) return;
 
-    onCreatePost({
-      author: currentUser,
-      type: newPostType,
-      content: newPostText.trim(),
-      niche: currentUser.niches?.[0] || 'AI & B2B SaaS',
-      stage: currentUser.stage || 'Seed',
-      financialHighlight: currentUser.role === 'startup' ? currentUser.mrr : currentUser.aum,
-      location: currentUser.location || 'São Paulo, SP',
-      tags: currentUser.niches || ['AI & B2B SaaS']
-    });
+    setIsSubmittingPost(true);
+    try {
+      const created = await onCreatePost({
+        author: currentUser,
+        type: newPostType,
+        content: newPostText.trim(),
+        niche: currentUser.niches?.[0] || 'AI & B2B SaaS',
+        stage: currentUser.stage || 'Seed',
+        financialHighlight: currentUser.role === 'startup' ? currentUser.mrr : currentUser.aum,
+        location: currentUser.location || 'São Paulo, SP',
+        tags: currentUser.niches || ['AI & B2B SaaS']
+      });
 
-    setNewPostText('');
-    setActiveTab('posts');
+      if (!created) return;
+      setNewPostText('');
+      setActiveTab('posts');
+    } finally {
+      setIsSubmittingPost(false);
+    }
   };
 
   const handleSubmitReview = (e: React.FormEvent) => {
@@ -1179,6 +1188,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
                     type="text"
                     value={newPostText}
                     onChange={(e) => setNewPostText(e.target.value)}
+                    maxLength={5000}
                     placeholder="Publique um update, marco de tração ou novidade no feed..."
                     className="flex-1 px-3 py-2 bg-[#080B16] rounded-xl border border-purple-950/40 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-purple-500"
                   />
@@ -1200,11 +1210,11 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
 
                   <button
                     type="submit"
-                    disabled={!newPostText.trim()}
+                    disabled={!newPostText.trim() || isSubmittingPost}
                     className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-xs font-bold text-white shadow-md transition-all flex items-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Publicar</span>
+                    <span>{isSubmittingPost ? 'Publicando...' : 'Publicar'}</span>
                   </button>
                 </div>
               </form>
@@ -1239,6 +1249,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
                       )}
                     </div>
 
+                    {post.title && <h3 className="text-sm font-bold text-white">{post.title}</h3>}
                     <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
                       {post.content}
                     </p>

@@ -147,6 +147,7 @@ export interface VideoPitch {
 export interface Post {
   id: string;
   author: UserProfile;
+  title?: string;
   type: 'opportunity' | 'thesis' | 'traction_update' | 'event_highlight' | 'video_pitch';
   timestamp: string;
   content: string;

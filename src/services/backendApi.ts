@@ -6,6 +6,7 @@ import {
   FundingStage,
   MarketNiche,
   PostCommentItem,
+  Post,
   UserProfile,
 } from '../types';
 
@@ -223,6 +224,106 @@ export async function fetchProfilesFromApi(): Promise<UserProfile[]> {
     requestApi<Record<string, any>[]>('/api/investidores'),
   ]);
   return [...startups.map(mapStartup), ...investors.map(mapInvestor)];
+}
+
+interface ApiPostRow {
+  id: string;
+  usuario_id: string;
+  titulo?: string | null;
+  conteudo: string;
+  imagem_url?: string | null;
+  criado_em?: string | null;
+  usuarios?: {
+    id?: string;
+    nome?: string;
+    tipo?: string;
+  } | null;
+}
+
+function mapPost(row: ApiPostRow, profilesById: Map<string, UserProfile>): Post {
+  const authorId = String(row.usuario_id || row.usuarios?.id || '');
+  const authorType = row.usuarios?.tipo === 'investidor' ? 'investor' : 'startup';
+  const author = profilesById.get(authorId) || {
+    id: authorId,
+    name: row.usuarios?.nome || 'Membro EloLink',
+    handle: `@${(row.usuarios?.nome || 'elolink').toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+    role: authorType,
+    headline: authorType === 'investor' ? 'Investidor' : 'Startup',
+    avatar: DEFAULT_AVATAR,
+    location: '',
+    niches: [],
+    experience: [],
+    bio: '',
+    verified: false,
+    averageRating: 0,
+    reviewsCount: 0,
+    reviews: [],
+    portfolioItems: [],
+  } satisfies UserProfile;
+
+  return {
+    id: String(row.id),
+    author,
+    title: row.titulo || undefined,
+    type: author.role === 'investor' ? 'thesis' : 'opportunity',
+    timestamp: formatRelativeTime(row.criado_em),
+    content: row.conteudo,
+    niche: author.niches[0] || 'AI & B2B SaaS',
+    stage: author.stage,
+    location: author.location,
+    likes: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    mediaUrl: row.imagem_url || undefined,
+    mediaType: row.imagem_url ? 'image' : undefined,
+    tags: [],
+  };
+}
+
+export async function fetchPostsFromApi(profiles: UserProfile[]): Promise<Post[]> {
+  const rows = await requestApi<ApiPostRow[]>('/api/posts');
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  return rows.map((row) => mapPost(row, profilesById));
+}
+
+export interface ApiPostChanges {
+  title?: string | null;
+  content?: string;
+  imageUrl?: string | null;
+}
+
+export async function createPostInApi(post: {
+  title?: string;
+  content: string;
+  imageUrl?: string;
+}): Promise<void> {
+  if (!post.content.trim()) {
+    throw new Error('O conteúdo da publicação é obrigatório.');
+  }
+
+  await requestApi('/api/posts', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...(post.title?.trim() ? { titulo: post.title.trim() } : {}),
+      conteudo: post.content.trim(),
+      ...(post.imageUrl ? { imagem_url: post.imageUrl } : {}),
+    }),
+  });
+}
+
+export async function updatePostInApi(id: string, changes: ApiPostChanges): Promise<void> {
+  await requestApi(`/api/posts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      titulo: changes.title?.trim() || null,
+      conteudo: changes.content,
+      imagem_url: changes.imageUrl?.trim() || null,
+    }),
+  });
+}
+
+export async function deletePostInApi(id: string): Promise<void> {
+  await requestApi(`/api/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 function formatRelativeTime(value?: string | null): string {
@@ -447,10 +548,6 @@ export async function updateProfileInApi(
       uf,
     }),
   });
-}
-
-export async function createPostInApi(): Promise<never> {
-  throw new Error('A API atual ainda não oferece publicação no feed.');
 }
 
 export async function togglePostLikeInApi(): Promise<never> {
