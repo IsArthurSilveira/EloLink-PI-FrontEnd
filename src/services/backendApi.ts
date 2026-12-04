@@ -280,7 +280,7 @@ export async function fetchChatThreadsFromApi(
   currentUser: UserProfile,
   profilesById: Map<string, UserProfile>
 ): Promise<ChatThread[]> {
-  const rows = await requestApi<Record<string, any>[]>('/api/conversas');
+  const rows = await requestApi<Record<string, any>[]>('/api/conversas/threads');
   return rows.map((row) => {
     const participantRow = row.participant || {};
     const participantId = String(participantRow.id || '');
