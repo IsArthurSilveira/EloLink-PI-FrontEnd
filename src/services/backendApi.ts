@@ -114,6 +114,7 @@ export async function registerWithApi(input: {
   email: string;
   senha: string;
   tipo: Exclude<ApiAccountType, 'admin'>;
+  aceito_lgpd: boolean;
 }): Promise<ApiUser> {
   const result = await requestApi<{ user: ApiUser; token: string }>('/api/auth/register', {
     method: 'POST',

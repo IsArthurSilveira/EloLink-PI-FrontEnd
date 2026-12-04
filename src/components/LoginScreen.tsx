@@ -57,6 +57,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
           email: normalizedEmail,
           senha: password,
           tipo: accountType === 'investor' ? 'investidor' : 'startup',
+          aceito_lgpd: acceptedTerms,
         });
         onLogin(user);
       }
