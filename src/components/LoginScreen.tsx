@@ -6,6 +6,8 @@ interface LoginScreenProps {
   onLogin: (user: ApiUser) => void;
 }
 
+const TERMS_ERROR_MESSAGE = 'É necessário aceitar os termos de uso e a política de privacidade.';
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
@@ -38,7 +40,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       return;
     }
     if (mode === 'register' && !acceptedTerms) {
-      setError('É necessário aceitar os termos de uso e a política de privacidade.');
+      setError(TERMS_ERROR_MESSAGE);
       return;
     }
 
@@ -62,7 +64,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       setError(
         submitError instanceof ApiRequestError
           ? submitError.message
-          : 'Não foi possível conectar à API. Verifique se o backend está em execução e tente novamente.'
+          : 'Não foi possível acessar a API. Confira a URL configurada no Vercel e se o backend permite este domínio (CORS).'
       );
     } finally {
       setIsSubmitting(false);
@@ -177,7 +179,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
                   <input
                     type="checkbox"
                     checked={acceptedTerms}
-                    onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    onChange={(event) => {
+                      const accepted = event.currentTarget.checked;
+                      setAcceptedTerms(accepted);
+                      if (accepted && error === TERMS_ERROR_MESSAGE) setError('');
+                    }}
                     className="mt-0.5 accent-purple-500"
                   />
                   <span>Li e aceito os termos de uso e a política de privacidade.</span>
